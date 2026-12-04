@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Exigence</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Exigence">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1F3A2E">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --vert:#1F3A2E; --creme:#F4ECD6; --fond:#F6F3EC; --bord:#E3DDCF; --texte:#1C1B18; --gris:#4A483F; --or:#7A4E0E; --bleu:#2B6CB0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--fond); color:var(--texte); -webkit-font-smoothing:antialiased; }
+  main { padding:14px 14px 96px; max-width:640px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+  h1 { margin:4px 0 0; font-family:'Cormorant Garamond',serif; font-size:30px; font-weight:600; }
+  .sous { font-size:13px; color:var(--gris); }
+  .puces { display:flex; gap:6px; flex-wrap:wrap; }
+  .puce { border:1px solid #CFC7B5; border-radius:16px; padding:0 12px; min-height:34px; font:500 13px Inter,sans-serif; background:#fff; color:var(--texte); }
+  .puce.on { background:var(--vert); color:var(--creme); border-color:var(--vert); }
+  .carte { background:#fff; border:1px solid var(--bord); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:5px; }
+  .ligne { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .titre { font-size:15px; font-weight:600; }
+  .info { font-size:13px; }
+  .petit { font-size:12px; color:var(--gris); }
+  .etiq { font-size:11px; font-weight:600; letter-spacing:.06em; }
+  .score { background:var(--vert); color:var(--creme); font-size:11px; font-weight:600; border-radius:6px; padding:2px 7px; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
+  .btn { border:0; border-radius:10px; background:var(--vert); color:var(--creme); font:600 13px Inter,sans-serif; min-height:40px; padding:0 12px; flex:1; }
+  .btn.wa { background:#1E7D4F; }
+  .btn.clair { background:#fff; color:var(--texte); border:1px solid #CFC7B5; font-weight:500; }
+  select.btn { appearance:none; text-align:center; }
+  textarea { border:1px solid #DDD6C6; border-radius:10px; padding:10px; font:14px Inter,sans-serif; resize:vertical; background:#FAF8F2; min-height:84px; width:100%; }
+  label { font-size:13px; font-weight:600; }
+  .vide { text-align:center; color:var(--gris); padding:30px 10px; font-size:14px; }
+  .erreur { background:#FDE8E4; color:#7A1F12; border-radius:10px; padding:10px; font-size:13px; }
+  nav { position:fixed; left:0; right:0; bottom:0; display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-top:1px solid var(--bord); padding:6px 8px calc(10px + env(safe-area-inset-bottom)); }
+  nav button { border:0; background:none; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font:500 12px Inter,sans-serif; color:#5C5A52; }
+  nav button .barre { width:28px; height:4px; border-radius:2px; background:transparent; }
+  nav button.on { color:var(--vert); font-weight:600; }
+  nav button.on .barre { background:var(--vert); }
+  button { cursor:pointer; }
+  .connexion { max-width:360px; margin:40px auto 0; display:flex; flex-direction:column; gap:10px; }
+  .connexion input { border:1px solid #DDD6C6; border-radius:10px; padding:12px; font:15px Inter,sans-serif; background:#fff; width:100%; }
+  .entete { display:flex; justify-content:space-between; align-items:center; }
+  .lienpetit { border:0; background:none; color:var(--gris); font:12px Inter,sans-serif; text-decoration:underline; padding:4px; }
+  body.sansnav nav { display:none; }
+</style>
+</head>
+<body>
+<main id="vue"><div class="vide">Chargement…</div></main>
+<nav>
+  <button data-onglet="logements"><span class="barre"></span>Logements</button>
+  <button data-onglet="demandes"><span class="barre"></span>Demandes</button>
+  <button data-onglet="matchs"><span class="barre"></span>Matchs</button>
+</nav>
+<script>
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg && !tg.initData) tg = null;            // ouvert hors de Telegram (Safari, écran d'accueil)
+  if (tg) { tg.ready(); tg.expand(); }
+
+  // ---------- connexion avec les identifiants Supabase du site (hors Telegram)
+  var SB_URL = '__SUPABASE_URL__', SB_CLE = '__SUPABASE_CLE__';
+  var session = null;
+  function lireSession() { try { return JSON.parse(localStorage.getItem('exg_session') || 'null'); } catch (e) { return null; } }
+  function garderSession(s) { session = s; try { if (s) localStorage.setItem('exg_session', JSON.stringify(s)); else localStorage.removeItem('exg_session'); } catch (e) {} }
+  function sbAuth(type, corps) {
+    return fetch(SB_URL + '/auth/v1/token?grant_type=' + type, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_CLE }, body: JSON.stringify(corps)
+    }).then(function (r) { return r.json().then(function (j) {
+      if (!r.ok || !j.access_token) throw new Error(j.error_description || j.msg || 'Identifiants incorrects');
+      garderSession({ access: j.access_token, refresh: j.refresh_token, fin: Date.now() + (j.expires_in || 3600) * 1000 - 60000, email: (j.user && j.user.email) || '' });
+      return session;
+    }); });
+  }
+  function jeton() {
+    if (tg) return Promise.resolve(null);
+    if (!session) return Promise.reject(new Error('connexion'));
+    if (Date.now() < session.fin) return Promise.resolve(session.access);
+    return sbAuth('refresh_token', { refresh_token: session.refresh }).then(function (s) { return s.access; })
+      .catch(function () { garderSession(null); throw new Error('connexion'); });
+  }
+  var BASE = location.pathname.replace(/[^/]*$/, '');
+  var etat = { onglet: 'logements', filtre: 'tous', demande: null, statuts: [] };
+  var vue = document.getElementById('vue');
+
+  // ---------- outils (tout le texte passe par textContent : les annonces viennent d'Internet)
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function api(chemin, corps) {
+    return jeton().then(function (jt) {
+      var h = { 'Content-Type': 'application/json', 'X-Init-Data': tg ? tg.initData : '' };
+      if (jt) h['X-Supabase-Token'] = jt;
+      return fetch(BASE + 'api/' + chemin, { method: corps ? 'POST' : 'GET', headers: h, body: corps ? JSON.stringify(corps) : undefined });
+    }).then(function (r) { return r.json().then(function (j) {
+      if (r.status === 403 && !tg) { garderSession(null); throw new Error('connexion'); }
+      if (!r.ok) throw new Error(j.erreur || 'Erreur'); return j; }); });
+  }
+  function ouvrir(url) { if (tg && tg.openLink) tg.openLink(url); else window.open(url, '_blank'); }
+  function vibrer() { if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); }
+  function details(b) {
+    return [b.prix_txt, b.surface ? b.surface + ' m²' : '', b.chambres ? b.chambres + ' ch.' : ''].filter(Boolean).join(' · ');
+  }
+  function chargement() { vue.innerHTML = ''; vue.appendChild(el('div', 'vide', 'Chargement…')); }
+  function erreur(e) {
+    var m = e.message || String(e);
+    if (m === 'connexion') return ecranConnexion();
+    if (/fetch|load|network/i.test(m)) m = 'Impossible de joindre le serveur. Vérifiez la connexion et réessayez.';
+    vue.appendChild(el('div', 'erreur', m));
+  }
+  function ecranConnexion(msg) {
+    document.body.classList.add('sansnav');
+    vue.innerHTML = '';
+    var f = el('form', 'connexion');
+    f.appendChild(el('h1', null, 'Exigence'));
+    f.appendChild(el('div', 'sous', 'Connectez-vous avec vos identifiants du site exigencegroupe.com.'));
+    var em = el('input'); em.type = 'email'; em.placeholder = 'E-mail'; em.autocomplete = 'username'; em.required = true;
+    var mdp = el('input'); mdp.type = 'password'; mdp.placeholder = 'Mot de passe'; mdp.autocomplete = 'current-password'; mdp.required = true;
+    var go = el('button', 'btn', 'Se connecter'); go.type = 'submit';
+    var info = el('div', 'petit', msg || '');
+    f.appendChild(em); f.appendChild(mdp); f.appendChild(go); f.appendChild(info);
+    f.onsubmit = function (ev) {
+      ev.preventDefault(); go.disabled = true; go.textContent = 'Connexion…'; info.textContent = '';
+      sbAuth('password', { email: em.value.trim(), password: mdp.value }).then(function () {
+        document.body.classList.remove('sansnav'); changer('logements');
+      }).catch(function (e) { info.textContent = /fetch|load/i.test(e.message) ? 'Connexion impossible, réessayez.' : 'E-mail ou mot de passe incorrect.'; go.disabled = false; go.textContent = 'Se connecter'; });
+    };
+    vue.appendChild(f);
+  }
+  function deconnexion() { garderSession(null); ecranConnexion('Vous êtes déconnecté.'); }
+
+  // ---------- WhatsApp
+  // WhatsApp ne permet pas de lancer un appel directement depuis un lien :
+  // le bouton ouvre la conversation WhatsApp avec l'annonceur, l'appel est à un geste (icône téléphone).
+  function boutonsContact(b) {
+    var box = el('div', 'actions');
+    if (b.whatsapp) {
+      var wa = el('button', 'btn wa', 'WhatsApp');
+      wa.onclick = function () { vibrer(); ouvrir('https://wa.me/' + b.whatsapp); };
+      box.appendChild(wa);
+      var tel = el('button', 'btn clair', 'Appel');
+      tel.onclick = function () { location.href = 'tel:+' + b.whatsapp; };
+      box.appendChild(tel);
+    } else {
+      var voir = el('button', 'btn', 'Voir le numéro');
+      voir.onclick = function () { ouvrir(b.url); };
+      box.appendChild(voir);
+    }
+    return box;
+  }
+  function partagerAuClient(b, demandeId) {
+    var msg = 'Bonjour, voici un bien qui peut vous intéresser :\n' + b.titre + '\n' + details(b) + '\n' + b.url;
+    ouvrir('https://wa.me/?text=' + encodeURIComponent(msg));
+    if (demandeId) api('avis', { demande: demandeId, url: b.url, avis: 'envoye' }).catch(function () {});
+  }
+
+  // ---------- onglet Logements
+  function afficherLogements() {
+    chargement();
+    api('logements?filtre=' + etat.filtre).then(function (j) {
+      etat.statuts = j.statuts;
+      vue.innerHTML = '';
+      vue.appendChild(el('h1', null, 'Logements'));
+      var puces = el('div', 'puces');
+      [['tous', 'Tous'], ['particuliers', 'Particuliers'], ['pros', 'Pros'], ['prestige', 'Prestige']].forEach(function (f) {
+        var p = el('button', 'puce' + (etat.filtre === f[0] ? ' on' : ''), f[1]);
+        p.onclick = function () { etat.filtre = f[0]; afficherLogements(); };
+        puces.appendChild(p);
+      });
+      vue.appendChild(puces);
+      if (!j.logements.length) vue.appendChild(el('div', 'vide', 'Aucune annonce pour ce filtre sur les 30 derniers jours.'));
+      j.logements.forEach(function (b) {
+        var c = el('div', 'carte');
+        var l1 = el('div', 'ligne');
+        l1.appendChild(el('span', 'etiq', (b.segment || '') + ' · ' + b.source.toUpperCase()));
+        if (b.score) l1.appendChild(el('span', 'score', b.score));
+        c.appendChild(l1);
+        c.appendChild(el('div', 'titre', b.titre));
+        c.appendChild(el('div', 'info', details(b) + ' · ' + b.ville));
+        c.appendChild(el('div', 'petit', (b.annonceur || '') + (b.telephones.length ? ' · ' + b.telephones[0] : '')));
+        var act = boutonsContact(b);
+        var sel = el('select', 'btn clair');
+        sel.setAttribute('aria-label', "Statut d'appel");
+        etat.statuts.forEach(function (s) { var o = el('option', null, s); o.value = s; if (s === b.statut) o.selected = true; sel.appendChild(o); });
+        sel.onchange = function () { vibrer(); api('statut', { url: b.url, statut: sel.value }).catch(alert); };
+        act.appendChild(sel);
+        var lien = el('button', 'btn clair', 'Annonce');
+        lien.onclick = function () { ouvrir(b.url); };
+        act.appendChild(lien);
+        c.appendChild(act);
+        vue.appendChild(c);
+      });
+    }).catch(erreur);
+  }
+
+  // ---------- onglet Demandes
+  function afficherDemandes() {
+    chargement();
+    api('demandes').then(function (j) {
+      vue.innerHTML = '';
+      vue.appendChild(el('h1', null, 'Demandes'));
+      var f = el('div', 'carte');
+      var lab = el('label', null, 'Nouvelle demande client'); lab.htmlFor = 'txt';
+      var ta = el('textarea'); ta.id = 'txt';
+      ta.placeholder = 'Ex : Client M. Benali, villa 4 chambres, piscine, Palmeraie, budget 5 à 7 M';
+      var go = el('button', 'btn', 'Enregistrer et chercher');
+      var msg = el('div', 'petit');
+      go.onclick = function () {
+        if (!ta.value.trim()) return;
+        go.disabled = true; go.textContent = 'Recherche…';
+        api('demandes', { texte: ta.value }).then(function (r) {
+          vibrer(); etat.demande = r.demande.id; changer('matchs');
+        }).catch(function (e) { msg.textContent = e.message; go.disabled = false; go.textContent = 'Enregistrer et chercher'; });
+      };
+      f.appendChild(lab); f.appendChild(ta); f.appendChild(go); f.appendChild(msg);
+      vue.appendChild(f);
+      vue.appendChild(el('div', 'etiq', 'EN COURS'));
+      if (!j.demandes.length) vue.appendChild(el('div', 'vide', 'Aucune demande pour le moment.'));
+      j.demandes.forEach(function (d) {
+        var c = el('div', 'carte');
+        var l1 = el('div', 'ligne');
+        l1.appendChild(el('span', 'titre', 'n°' + d.id + (d.client ? ' · ' + d.client : '')));
+        l1.appendChild(el('span', 'score', d.nb_matchs + ' match' + (d.nb_matchs > 1 ? 's' : '')));
+        c.appendChild(l1);
+        var r = el('div', 'petit', d.resume); r.style.whiteSpace = 'pre-line'; c.appendChild(r);
+        var act = el('div', 'actions');
+        var voir = el('button', 'btn', 'Voir les matchs');
+        voir.onclick = function () { etat.demande = d.id; changer('matchs'); };
+        var stop = el('button', 'btn clair', 'Clôturer');
+        stop.onclick = function () {
+          var fin = function (ok) { if (ok) api('demandes/stop', { id: d.id }).then(afficherDemandes); };
+          if (tg && tg.showConfirm) tg.showConfirm('Clôturer la demande n°' + d.id + ' ?', fin); else fin(true);
+        };
+        act.appendChild(voir); act.appendChild(stop); c.appendChild(act);
+        vue.appendChild(c);
+      });
+    }).catch(erreur);
+  }
+
+  // ---------- onglet Matchs
+  function afficherMatchs() {
+    if (!etat.demande) {
+      chargement();
+      api('demandes').then(function (j) {
+        vue.innerHTML = '';
+        vue.appendChild(el('h1', null, 'Matchs'));
+        if (!j.demandes.length) { vue.appendChild(el('div', 'vide', 'Enregistrez une demande pour voir ses matchs.')); return; }
+        j.demandes.forEach(function (d) {
+          var b = el('button', 'carte');
+          b.style.textAlign = 'left';
+          b.appendChild(el('span', 'titre', 'n°' + d.id + (d.client ? ' · ' + d.client : '') + ' — ' + d.nb_matchs + ' match(s)'));
+          b.onclick = function () { etat.demande = d.id; afficherMatchs(); };
+          vue.appendChild(b);
+        });
+      }).catch(erreur);
+      return;
+    }
+    chargement();
+    api('matchs?demande=' + etat.demande).then(function (j) {
+      vue.innerHTML = '';
+      vue.appendChild(el('h1', null, 'Matchs'));
+      var d = j.demande;
+      var s = el('div', 'sous', 'Demande n°' + d.id + (d.client ? ' · ' + d.client : '') + ' — ' + d.resume.replace(/\n/g, ' · '));
+      vue.appendChild(s);
+      var autre = el('button', 'puce', 'Autre demande');
+      autre.onclick = function () { etat.demande = null; afficherMatchs(); };
+      vue.appendChild(autre);
+      if (!j.matchs.length) vue.appendChild(el('div', 'vide', 'Rien pour le moment. Le bot vous préviendra sur Telegram dès qu’une annonce correspond.'));
+      j.matchs.forEach(function (b) {
+        var c = el('div', 'carte');
+        var l1 = el('div', 'ligne');
+        var et = el('span', 'etiq', b.notre_bien ? 'NOTRE BIEN' : (b.source + ' · ' + (b.annonceur || '')).toUpperCase());
+        et.style.color = b.notre_bien ? 'var(--or)' : '#2B4E7A';
+        l1.appendChild(et);
+        l1.appendChild(el('span', 'score', b.score));
+        c.appendChild(l1);
+        c.appendChild(el('div', 'titre', b.titre));
+        c.appendChild(el('div', 'info', details(b)));
+        if (b.raisons && b.raisons.length) c.appendChild(el('div', 'petit', b.raisons.join(' · ')));
+        var act = el('div', 'actions');
+        var env = el('button', 'btn', b.envoye ? 'Renvoyer au client' : 'Envoyer au client');
+        env.onclick = function () { vibrer(); partagerAuClient(b, d.id); env.textContent = 'Envoyé'; };
+        var non = el('button', 'btn clair', 'Pas pertinent');
+        non.onclick = function () { vibrer(); api('avis', { demande: d.id, url: b.url, avis: 'pas_pertinent' }).then(function () { c.remove(); }); };
+        act.appendChild(env); act.appendChild(non);
+        c.appendChild(act);
+        if (!b.notre_bien) c.appendChild(boutonsContact(b));
+        var lien = el('button', 'btn clair', b.notre_bien ? 'Voir la fiche' : "Voir l'annonce");
+        lien.onclick = function () { ouvrir(b.url); };
+        c.appendChild(lien);
+        vue.appendChild(c);
+      });
+    }).catch(erreur);
+  }
+
+  // ---------- navigation
+  function changer(o) {
+    etat.onglet = o;
+    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.onglet === o); });
+    window.scrollTo(0, 0);
+    if (o === 'logements') afficherLogements();
+    else if (o === 'demandes') afficherDemandes();
+    else afficherMatchs();
+  }
+  document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { vibrer(); changer(b.dataset.onglet); }; });
+  // bouton de déconnexion discret en bas de page (hors Telegram)
+  if (!tg) {
+    var dec = el('button', 'lienpetit', 'Se déconnecter');
+    dec.onclick = deconnexion;
+    dec.style.cssText = 'display:block;margin:0 auto 90px;';
+    document.body.insertBefore(dec, document.querySelector('nav'));
+  }
+  session = lireSession();
+  if (!tg && !session) ecranConnexion(); else changer('logements');
+})();
+</script>
+</body>
+</html>
