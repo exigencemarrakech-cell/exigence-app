@@ -29,7 +29,7 @@
           var c = document.createElement('canvas'); c.width = c.height = 160;
           var x = c.getContext('2d'); x.drawImage(i, 0, 0, 160, 160);
           var d = x.getImageData(0, 0, 160, 160), p = d.data;
-          for (var k = 0; k < p.length; k += 4) { var l = (p[k] + p[k + 1] + p[k + 2]) / 3; p[k + 3] = l > 170 ? 0 : 255 - l; p[k] = p[k + 1] = p[k + 2] = 20; }
+          for (var k = 0; k < p.length; k += 4) { var l = (p[k] + p[k + 1] + p[k + 2]) / 3; p[k + 3] = l > 170 ? 0 : p[k + 3]; p[k] = p[k + 1] = p[k + 2] = 20; }
           x.putImageData(d, 0, 0); LOGO = c.toDataURL('image/png');
         } catch (e) {}
         ok();
@@ -150,8 +150,8 @@
         '</div>' +
       '</div>' +
       // photos
-      (photos.length ? '<div style="margin-top:22px;">' + photo(photos[0], vignettes.length ? 210 : 300) + '</div>' : '') +
-      (vignettes.length ? '<div style="display:flex;gap:9px;margin-top:9px;">' + vignettes.map(function (u) { return '<div style="flex:1;">' + photo(u, 108) + '</div>'; }).join('') + '</div>' : '') +
+      (photos.length ? '<div style="margin-top:22px;">' + photo(photos[0], vignettes.length ? 232 : 330) + '</div>' : '') +
+      (vignettes.length ? '<div style="display:flex;gap:9px;margin-top:9px;">' + vignettes.map(function (u) { return '<div style="flex:1;">' + photo(u, 122) + '</div>'; }).join('') + '</div>' : '') +
       // chiffres
       (stats.length ? '<div style="display:flex;background:' + C.sable + ';margin-top:16px;padding:14px 0;">' + stats.map(function (s, i) {
         return '<div style="flex:1;padding:0 20px;' + (i ? 'border-left:1px solid ' + C.ligne + ';' : '') + '">' +
