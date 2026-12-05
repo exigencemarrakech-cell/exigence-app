@@ -92,7 +92,9 @@
     var cat = cap(b.category) || (projet ? 'Projet' : 'Bien');
     var nature = projet ? (b.type === 'projet_villa' ? 'Projet de villas' : 'Projet résidentiel')
       : cat + (loc ? ' à louer' + (b.type === 'location_courte' ? ' (courte durée)' : '') : ' à vendre');
-    var prix = nombre(b.price);
+    var brut = String(b.price == null ? '' : b.price).trim(), prix = '';
+    if (/^[\d\s.,\u00a0\u202f]+$/.test(brut) && /\d/.test(brut)) prix = nombre(brut);
+    else if (/\d/.test(brut)) prix = brut;                     // ex. « 16 Mdhs » : affiché tel quel
     var unite = String(b.price_unit || 'MAD').replace(/\s*\/\s*mois/i, '');
     var sousPrix = (prix && b.type === 'location_longue' ? 'par mois · ' : '') + nature;
     var photos = (b.photos || []).filter(Boolean);
@@ -132,7 +134,7 @@
           '<span style="display:inline-block;width:215px;border-bottom:1px solid #D6C8B8;margin-bottom:2px;"></span></div>' +
         '</div>' +
         '<div style="text-align:right;">' +
-          '<div style="font-family:' + SERIF + ';font-size:' + (prix ? 32 : 26) + 'px;line-height:1.1;color:' + C.brun + ';margin-top:2px;">' + (prix ? prix + ' ' + esc(unite) : 'Prix sur demande') + '</div>' +
+          '<div style="font-family:' + SERIF + ';font-size:' + (prix ? 32 : 26) + 'px;line-height:1.1;color:' + C.brun + ';margin-top:2px;">' + (prix ? esc(prix) + (/^[\d\s]+$/.test(prix) ? ' ' + esc(unite) : '') : 'Prix sur demande') + '</div>' +
           '<div style="font-size:9.5px;color:' + C.gris + ';margin-top:5px;">' + esc(sousPrix) + '</div>' +
         '</div>' +
       '</div>' +
