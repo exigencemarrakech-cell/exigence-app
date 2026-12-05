@@ -58,21 +58,8 @@
     return m ? m[1].trim() : '';
   }
   function texteBien(b) {
-    var ls = lignes(b.description), paras = [], cur = [];
-    ls.forEach(function (l) { if (!l) { if (cur.length) paras.push(cur.join(' ')); cur = []; } else cur.push(l); });
-    if (cur.length) paras.push(cur.join(' '));
-    paras = paras.filter(function (p, i) {
-      if (i === 0 && /[—–]/.test(p) && p.length < 90) return false;            // « ZONE — TITRE »
-      if ((p.match(/·/g) || []).length >= 2 && p.length < 160) return false;  // ligne de mots-clés
-      if (/^(loyer|prix|tarif|conditions?|visites?|•|-|\*)/i.test(p)) return false;
-      return true;
-    });
-    var t = paras.slice(0, 2).join(' ');
-    if (t.length > 260) {
-      var coupe = t.slice(0, 260), k = Math.max(coupe.lastIndexOf('. '), coupe.lastIndexOf('! '));
-      t = k > 80 ? coupe.slice(0, k + 1) : coupe.replace(/\s+\S*$/, '') + '…';
-    }
-    return t;
+    // description entière, paragraphes conservés (lignes vides multiples réduites)
+    return String(b.description || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
   }
   function prestations(b) {
     var f = (b.features || []).filter(function (x) { return x && String(x).trim(); }).map(String);
@@ -122,7 +109,7 @@
     var qrImg = qr.createDataURL(4, 0);
 
     function photo(url, h) {
-      return '<div style="height:' + h + 'px;background:#EEE8E0 url(\'' + esc(url) + '\') center/cover no-repeat;"></div>';
+      return '<div class="fPhoto" data-h="' + h + '" style="height:' + h + 'px;background:#EEE8E0 url(\'' + esc(url) + '\') center/cover no-repeat;"></div>';
     }
     var vignettes = photos.slice(1, 4);
     var html = '' +
@@ -151,7 +138,7 @@
       '</div>' +
       // photos
       (photos.length ? '<div style="margin-top:22px;">' + photo(photos[0], vignettes.length ? 232 : 330) + '</div>' : '') +
-      (vignettes.length ? '<div style="display:flex;gap:9px;margin-top:9px;">' + vignettes.map(function (u) { return '<div style="flex:1;">' + photo(u, 122) + '</div>'; }).join('') + '</div>' : '') +
+      (vignettes.length ? '<div class="fVign" style="display:flex;gap:9px;margin-top:9px;">' + vignettes.map(function (u) { return '<div style="flex:1;">' + photo(u, 122) + '</div>'; }).join('') + '</div>' : '') +
       // chiffres
       (stats.length ? '<div style="display:flex;background:' + C.sable + ';margin-top:16px;padding:14px 0;">' + stats.map(function (s, i) {
         return '<div style="flex:1;padding:0 20px;' + (i ? 'border-left:1px solid ' + C.ligne + ';' : '') + '">' +
@@ -168,14 +155,14 @@
       '</div>' : '') +
       // le bien
       (texte ? '<div style="margin-top:14px;font-weight:bold;font-size:8.5px;letter-spacing:2px;color:' + C.brun + ';">LE BIEN</div>' +
-        '<div style="font-size:11.5px;line-height:1.6;color:#2A2420;margin-top:5px;">' + esc(texte) + '</div>' : '') +
+        '<div class="fDesc" style="font-size:11px;line-height:1.5;color:#2A2420;margin-top:5px;white-space:pre-line;">' + esc(texte) + '</div>' : '') +
       // prestations
-      (prest.length ? '<div style="margin-top:14px;font-weight:bold;font-size:8.5px;letter-spacing:2px;color:' + C.brun + ';">PRESTATIONS</div>' +
-        '<div style="display:flex;flex-wrap:wrap;margin-top:6px;">' + prest.map(function (p) {
+      (prest.length ? '<div class="fPrest" style="margin-top:14px;font-weight:bold;font-size:8.5px;letter-spacing:2px;color:' + C.brun + ';">PRESTATIONS</div>' +
+        '<div class="fPrest" style="display:flex;flex-wrap:wrap;margin-top:6px;">' + prest.map(function (p) {
           return '<div style="width:50%;font-size:10px;line-height:1.85;color:#2A2420;"><span style="display:inline-block;width:3px;height:3px;background:' + C.brun + ';margin:0 8px 2px 2px;"></span>' + esc(p) + '</div>';
         }).join('') + '</div>' : '') +
       // pied de page
-      '<div style="position:absolute;left:52px;right:52px;bottom:42px;border-top:1px solid ' + C.ligne + ';padding-top:16px;display:flex;justify-content:space-between;align-items:flex-start;">' +
+      '<div class="fPied" style="position:absolute;left:52px;right:52px;bottom:42px;border-top:1px solid ' + C.ligne + ';padding-top:16px;display:flex;justify-content:space-between;align-items:flex-start;">' +
         '<div style="width:230px;"><div style="font-family:' + SERIF + ';font-weight:bold;font-size:19px;color:' + C.brun + ';">Organiser une visite</div>' +
         '<div style="font-size:10.5px;color:' + C.encre + ';margin-top:7px;">WhatsApp&nbsp; ' + esc(b.whatsapp || WHATSAPP) + '</div>' +
         '<div style="font-size:9.5px;color:' + C.gris + ';margin-top:6px;">exigencegroupe.com</div></div>' +
@@ -189,7 +176,26 @@
     box.style.cssText = 'position:fixed;left:-10000px;top:0;z-index:-1;';
     box.innerHTML = html;
     document.body.appendChild(box);
+    ajuster(box.firstChild);
     return box;
+  }
+
+  // Tout doit tenir sur la page A4 : on réduit progressivement texte, photos puis vignettes.
+  function ajuster(page) {
+    var pied = page.querySelector('.fPied');
+    function deborde() {
+      var limite = pied.getBoundingClientRect().top - 12, bas = 0;
+      Array.prototype.forEach.call(page.children, function (e) { if (e !== pied) bas = Math.max(bas, e.getBoundingClientRect().bottom); });
+      return bas > limite;
+    }
+    var d = page.querySelector('.fDesc'), taille = 11;
+    while (deborde() && d && taille > 8.5) { taille -= 0.5; d.style.fontSize = taille + 'px'; d.style.lineHeight = taille < 10 ? '1.4' : '1.5'; }
+    var ph = page.querySelectorAll('.fPhoto'), k = 1;
+    while (deborde() && k > 0.55) { k -= 0.05; Array.prototype.forEach.call(ph, function (p) { p.style.height = Math.round(p.getAttribute('data-h') * k) + 'px'; }); }
+    var v = page.querySelector('.fVign');
+    if (deborde() && v) v.style.display = 'none';
+    page.querySelectorAll('.fPrest').forEach(function (p) { if (deborde()) p.style.display = 'none'; });
+    while (deborde() && d && taille > 7) { taille -= 0.5; d.style.fontSize = taille + 'px'; d.style.lineHeight = '1.35'; }
   }
 
   function attendreImages(node) {
