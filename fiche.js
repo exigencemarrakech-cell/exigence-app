@@ -206,25 +206,41 @@
       y += 38 + 15;
     } else y += 11;
 
-    // ---- le bien (description entière) + prestations
-    var limite = 712;
-    var prest = reglage.prestations ? prestations(b) : [];
-    var hPrest = prest.length ? 26 + Math.ceil(prest.length / 2) * 13 : 0;
+    // ---- le bien (description entière) + prestations ; ce qui ne tient pas continue sur une page 2
+    var limite = 712, page = 1;
+    function pageSuivante() {
+      pdf.addPage(); page++;
+      if (LOGO) pdf.addImage(LOGO, 'PNG', G, 36, 24, 24);
+      police('times', 'bold', 11); couleur(K.brun); texte('EXIGENCE GROUPE', 70, 47);
+      police('helvetica', 'bold', 8); couleur(K.brun); texte(nomFiche.toUpperCase() + '  ·  SUITE', D, 47, { align: 'right', charSpace: 1 });
+      fond(K.ligne); pdf.rect(G, 70, LARG, 0.7, 'F');
+      fond(K.ligne); pdf.rect(G, 800, LARG, 0.7, 'F');
+      police('helvetica', 'normal', 8.5); couleur(K.gris); texte('exigencegroupe.com  ·  WhatsApp  ' + (b.whatsapp || WHATSAPP), G, 815);
+      texte('Page ' + page, D, 815, { align: 'right' });
+      limite = 785; return 100;
+    }
+    var nomFiche = titreBien(b.name);
+    var prest = prestations(b);
     var desc = texteBien(b);
     police('helvetica', 'bold', 8); couleur(K.brun); texte('LE BIEN', G, y, { charSpace: 1.6 });
     y += 19;
     var tl = reglage.taille, il = tl * 1.43;
-    police('helvetica', 'normal', tl); couleur(K.encre);
+    police('helvetica', 'normal', tl);
     var lignesDesc = [];
     desc.split('\n').forEach(function (p) {
       if (!p.trim()) { lignesDesc.push(''); return; }
       pdf.splitTextToSize(p.trim(), LARG).forEach(function (l) { lignesDesc.push(l); });
     });
-    var hDesc = lignesDesc.reduce(function (a, l) { return a + (l ? il : il * 0.45); }, 0);
-    var deborde = y + hDesc + (prest.length ? 10 + hPrest : 0) > limite;
-    lignesDesc.forEach(function (l) { if (l) texte(l, G, y); y += l ? il : il * 0.45; });
+    var suite = false;
+    lignesDesc.forEach(function (l) {
+      if (y > limite) { y = pageSuivante(); suite = true; police('helvetica', 'normal', tl); }
+      if (l) { couleur(K.encre); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(tl); texte(l, G, y); }
+      y += l ? il : il * 0.45;
+    });
     if (prest.length) {
-      y += 10 - il + 12;
+      var hPrest = 18 + Math.ceil(prest.length / 2) * 13;
+      y += 22 - il;
+      if (y + hPrest > limite) { y = pageSuivante(); }
       police('helvetica', 'bold', 8); couleur(K.brun); texte('PRESTATIONS', G, y, { charSpace: 1.6 });
       y += 18;
       police('helvetica', 'normal', 9.5); couleur(K.encre);
@@ -234,6 +250,8 @@
         var t = pdf.splitTextToSize(p, 230)[0]; texte(t, x0 + 9, yy);
       });
     }
+    var deborde = page > 1;
+    if (page > 1) pdf.setPage(1);
 
     // ---- pied de page
     fond(K.ligne); pdf.rect(G, 725, LARG, 0.7, 'F');
@@ -255,18 +273,12 @@
   // essaie des réglages de plus en plus compacts jusqu'à ce que tout tienne sur la page
   function construirePDF(b, imgs) {
     var loc = /^location/.test(b.type);
-    var essais = [
-      { hPhoto: loc ? 175 : 205, hVign: 93, vignettes: true, taille: 10.5, prestations: true },
-      { hPhoto: loc ? 175 : 205, hVign: 93, vignettes: true, taille: 9.5, prestations: true },
-      { hPhoto: loc ? 175 : 205, hVign: 93, vignettes: true, taille: 9, prestations: false },
-      { hPhoto: 150, hVign: 80, vignettes: true, taille: 8.5, prestations: false },
-      { hPhoto: 150, hVign: 0, vignettes: false, taille: 8.5, prestations: false },
-      { hPhoto: 120, hVign: 0, vignettes: false, taille: 8, prestations: false },
-      { hPhoto: 100, hVign: 0, vignettes: false, taille: 7.5, prestations: false }
-    ];
-    var res;
-    for (var i = 0; i < essais.length; i++) { res = dessiner(b, imgs, essais[i]); if (!res.deborde) break; }
-    return res.pdf;
+    var base = { hPhoto: loc ? 175 : 205, hVign: 93, vignettes: true };
+    var r = dessiner(b, imgs, Object.assign({ taille: 10.5 }, base));
+    if (!r.deborde) return r.pdf;
+    var r2 = dessiner(b, imgs, Object.assign({ taille: 9.5 }, base));   // un peu plus petit : tient peut-être sur une page
+    if (!r2.deborde) return r2.pdf;
+    return r.pdf;                                                         // sinon : taille normale + page 2
   }
 
   function toast(t) {
